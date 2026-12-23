@@ -1,0 +1,18 @@
+FROM alpine:latest
+WORKDIR /tmp
+ENV HOME=/tmp MCP_ALLOW_SYSTEM_ACCESS=0 \
+    UV_CACHE_DIR=/tmp/.uv-cache UV_BREAK_SYSTEM_PACKAGES=1 \
+    PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    MPLBACKEND=Agg MPLCONFIGDIR=/tmp/matplotlib
+RUN apk add --no-cache tini uv python3 py3-yaml py3-pydantic py3-pytest py3-numpy py3-sympy py3-matplotlib py3-pillow && \
+    uv pip install --system --no-cache "mcp<2" mcp-python-interpreter && \
+    find /usr/lib/python3* -type d \( -name "tests" -o -name "test" -o -name "__pycache__" \) -prune -exec rm -rf {} + && \
+    rm -rf /tmp/.uv-cache/* /root/.cache && \
+    mkdir -p /work/python /tmp/matplotlib /tmp/.uv-cache && \
+    chmod 777 /work/python /tmp/matplotlib /tmp/.uv-cache
+USER nobody
+WORKDIR /work/python
+ENV MCP_WORKSPACE_DESC="Isolated non-persistent container workspace for Python."
+LABEL org.opencontainers.image.description="Isolated sandbox for Python."
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["mcp-python-interpreter", "--dir", "/work/python", "--python-path", "/usr/bin/python3"]
