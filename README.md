@@ -2,6 +2,8 @@
 
 ## MCP Sandboxes
 
+Link: https://github.com/debilosaurus/oci/packages
+
 | LANGUAGE | NAME | WORKSPACE | SERVER | PACKAGES |
 | :--- | :--- | :--- | :--- | :--- |
 | Python | `mcp-python-apk` | `/work/python` | `mcp-python-interpreter` | `numpy`, `sympy`, `matplotlib`, `pillow` |
