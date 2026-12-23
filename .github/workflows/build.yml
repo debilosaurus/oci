@@ -32,6 +32,8 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           push: true
+          sbom: false
+          provenance: false
           platforms: ${{ matrix.target.platform }}
           file: ./dockerfiles/${{ matrix.image }}
           tags: ${{ steps.meta.outputs.tags }}
