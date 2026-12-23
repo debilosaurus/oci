@@ -1,0 +1,19 @@
+FROM alpine:latest
+WORKDIR /tmp
+ENV HOME=/tmp VTMP=/tmp/.vtmp VMODULES=/tmp/.vmodules
+RUN apk add --no-cache tini musl-dev gc-dev tcc && \
+    apk add --no-cache --virtual .build-deps git make gcc && \
+    git clone --depth 1 https://github.com/vlang/v.git /opt/v && \
+    make -j$(nproc) -C /opt/v && /opt/v/v symlink && \
+    /opt/v/v mcp --help >/dev/null && \
+    find /opt/v/vlib -name '*_test.v' -delete && \
+    rm -rf /opt/v/.git /opt/v/vc /root/.vmodules /root/.cache && \
+    apk del .build-deps && \
+    mkdir -p /work/vlang /tmp/.vmodules /tmp/.vtmp && \
+    chmod 777 /work/vlang /tmp/.vmodules /tmp/.vtmp
+USER nobody
+WORKDIR /work/vlang
+LABEL org.opencontainers.image.description="Isolated sandbox for Vlang."
+ENV MCP_WORKSPACE_DESC="Isolated non-persistent container workspace for Vlang."
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["v", "mcp", "serve", "--root", "/work/vlang"]
