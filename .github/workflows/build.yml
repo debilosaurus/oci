@@ -1,0 +1,85 @@
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 1'
+permissions: { contents: read, packages: write }
+jobs:
+  build:
+    runs-on: ${{ matrix.target.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ mcp-python-apk, mcp-vlang-apk ]
+        target:
+          - { platform: linux/amd64, runner: ubuntu-26.04 }
+          - { platform: linux/arm64, runner: ubuntu-26.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}/${{ matrix.image }}
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=latest-${{ matrix.target.platform == 'linux/amd64' && 'amd64' || 'arm64' }}
+      - uses: docker/build-push-action@v7
+        with:
+          push: true
+          platforms: ${{ matrix.target.platform }}
+          file: ./dockerfiles/${{ matrix.image }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,oci-mediatypes=true
+  merge:
+    needs: build
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ mcp-python-apk, mcp-vlang-apk ]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          IMG="ghcr.io/${REPO_LOWER}/${{ matrix.image }}"
+          DESC=$(grep -o 'org\.opencontainers\.image\.description="[^"]*"' "./dockerfiles/${{ matrix.image }}" | cut -d'"' -f2)
+          ANN_SRC="index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+          ANN_DESC="index:org.opencontainers.image.description=${DESC}"
+          docker buildx imagetools create --annotation "$ANN_SRC" --annotation "$ANN_DESC" -t "${IMG}:latest" "${IMG}:latest-amd64" "${IMG}:latest-arm64"
+          case "${{ matrix.image }}" in
+            mcp-python-apk)
+              set -- $(docker run --rm "${IMG}:latest" python3 -c "import sys; v=sys.version_info; print(f'{v.major} {v.minor} {v.micro}')")
+              docker buildx imagetools create --annotation "$ANN_SRC" --annotation "$ANN_DESC" -t "${IMG}:$1" -t "${IMG}:$1.$2" -t "${IMG}:$1.$2.$3" "${IMG}:latest"
+              ;;
+            mcp-vlang-apk)
+              set -- $(docker run --rm "${IMG}:latest" v version)
+              docker buildx imagetools create --annotation "$ANN_SRC" --annotation "$ANN_DESC" -t "${IMG}:$2" -t "${IMG}:$2-$3" "${IMG}:latest"
+              ;;
+          esac
+  cleanup:
+    needs: merge
+    if: success()
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ mcp-python-apk, mcp-vlang-apk ]
+    steps:
+      - uses: actions/delete-package-versions@v5
+        with:
+          package-name: oci/${{ matrix.image }}
+          package-type: container
+          delete-only-untagged-versions: 'true'
+          min-versions-to-keep: 0
