@@ -1,11 +1,11 @@
 FROM alpine:latest
 WORKDIR /tmp
 ENV HOME=/tmp VTMP=/tmp/.vtmp VMODULES=/tmp/.vmodules
-RUN apk add --no-cache tini tcc musl-dev gc-dev libgcc && \
+RUN apk add --no-cache tini tcc libgcc musl-dev gc-dev sqlite-dev && \
     apk add --no-cache --virtual .build-deps git make gcc && \
     git clone --depth 1 https://github.com/vlang/v.git /opt/v && \
     cd /opt/v && make -j$(nproc) && \
-    ./v symlink && ./v build-tools && ./v wipe-cache && \
+    ./v symlink && (./v build-tools || true) && ./v wipe-cache && \
     find vlib -name '*_test.v' -delete && \
     rm -rf .git vc cmd/v examples tutorials doc && \
     apk del .build-deps && \
