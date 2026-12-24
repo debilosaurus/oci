@@ -1,16 +1,15 @@
 FROM alpine:latest
 WORKDIR /tmp
 ENV HOME=/tmp VTMP=/tmp/.vtmp VMODULES=/tmp/.vmodules
-RUN apk add --no-cache tini musl-dev gc-dev tcc && \
+RUN apk add --no-cache tini tcc musl-dev gc-dev libgcc && \
     apk add --no-cache --virtual .build-deps git make gcc && \
     git clone --depth 1 https://github.com/vlang/v.git /opt/v && \
-    make -j$(nproc) -C /opt/v && /opt/v/v symlink && \
-    /opt/v/v mcp --help >/dev/null && \
-    find /opt/v/vlib -name '*_test.v' -delete && \
-    rm -rf /opt/v/.git /opt/v/vc /root/.vmodules /root/.cache && \
+    cd /opt/v && make -j$(nproc) && \
+    ./v symlink && ./v build-tools && ./v wipe-cache && \
+    find vlib -name '*_test.v' -delete && \
+    rm -rf .git vc cmd/v examples tutorials doc && \
     apk del .build-deps && \
-    mkdir -p /work/vlang /tmp/.vmodules /tmp/.vtmp && \
-    chmod 777 /work/vlang /tmp/.vmodules /tmp/.vtmp
+    mkdir -p /work/vlang && chmod 777 /work/vlang
 USER nobody
 WORKDIR /work/vlang
 LABEL org.opencontainers.image.description="Isolated sandbox for Vlang."
