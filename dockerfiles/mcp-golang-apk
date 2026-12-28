@@ -1,0 +1,17 @@
+FROM alpine:latest
+WORKDIR /tmp
+ENV HOME=/tmp \
+    CGO_ENABLED=0 \
+    MCP_ALLOW_SYSTEM_ACCESS=0
+RUN apk add --no-cache tini go git ca-certificates && \
+    go install -ldflags="-s -w" github.com/inja-online/golang-mcp/cmd/mcp-go@latest && \
+    mv /tmp/go/bin/mcp-go /usr/local/bin/ && \
+    go clean -cache -modcache && \
+    rm -rf /tmp/go /tmp/.cache && \
+    mkdir -p /work/golang && chmod 777 /work/golang
+USER nobody
+WORKDIR /work/golang
+ENV MCP_WORKSPACE_DESC="Isolated non-persistent container workspace for Golang."
+LABEL org.opencontainers.image.description="Isolated sandbox for Golang."
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["mcp-go"]
